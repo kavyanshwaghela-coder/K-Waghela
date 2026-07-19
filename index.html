@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuickShift B2B & RTO Operations Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Native High-Performance Camera Barcode Scanning Dependency -->
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    .brand-gradient { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); }
+    .brand-bg { background-color: #1e293b; }
+    @media print {
+      body > nav, #sidebarMenu, form, #view-reprint, #view-dashboard, #statusMsg, .no-print, button, .menu-trigger, #qr-reader-container { display: none !important; }
+      body, html { background-color: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important; }
+      #printArea { display: block !important; border: none !important; width: 100% !important; max-width: 100% !important; position: absolute; left: 0; top: 0; padding: 0px !important; }
+      #printArea table { width: 100% !important; border-collapse: collapse !important; display: table !important; margin-top: 1.5rem !important; }
+      #printArea th, #printArea td { border: 1px solid #000000 !important; padding: 8px !important; }
+      @page { size: portrait; margin: 15mm; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-gray-800 flex flex-col">
+
+  <!-- ==========================================
+       1. IDENTITY VALIDATION PANEL MODULE
+  =========================================== -->
+  <div id="view-login" class="brand-gradient min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-md relative border border-slate-100">
+      <div class="h-1.5 w-full bg-amber-500 absolute top-0 left-0"></div>
+      <div class="flex justify-center items-center space-x-2.5 mb-5 mt-2">
+        <span class="font-black text-2xl tracking-tight italic text-slate-900">Quick<span class="text-amber-400">Shift</span></span>
+      </div>
+      <h2 class="text-xl font-bold text-center text-gray-800">Operational Portal</h2>
+      <p class="text-xs text-center text-gray-400 mb-6">B2B Workflow & Gatepass Access Control</p>
+      
+      <div id="statusMessage" class="text-xs mb-4 text-center hidden p-2.5 rounded-lg font-semibold"></div>
+      
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="mb-4">
+          <label class="block text-gray-700 text-xs font-bold mb-1">Email ID *</label>
+          <input type="email" id="email" required placeholder="user@quickshift.com" class="w-full px-3 py-2 border rounded-md text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400">
+        </div>
+        <div class="mb-3">
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-gray-700 text-xs font-bold">Password *</label>
+            <button type="button" onclick="handleOtpRequestFlow('forgot')" class="text-amber-600 hover:underline text-[11px] font-semibold">Forgot Password?</button>
+          </div>
+          <input type="password" id="password" required placeholder="••••••••" class="w-full px-3 py-2 border rounded-md text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400">
+        </div>
+        <div class="mb-4 flex items-center justify-between bg-slate-50 p-2 rounded border border-slate-100">
+          <span class="text-gray-600 text-[11px] font-medium">Alternative Verification:</span>
+          <button type="button" onclick="handleOtpRequestFlow('login')" class="text-amber-600 hover:text-amber-700 text-xs font-bold">📲 Sign In via OTP</button>
+        </div>
+        <button type="submit" id="loginBtn" class="w-full brand-bg text-white py-2.5 rounded-md font-bold text-sm tracking-wide shadow-sm">Access Workspace</button>
+      </form>
+
+      <div id="otpVerificationBlock" class="hidden mt-5 pt-4 border-t-2 border-dashed border-slate-200 bg-slate-50 p-4 rounded-xl">
+        <h3 id="otpBlockTitle" class="text-xs font-bold uppercase text-slate-700 tracking-wider mb-2">Secure Validation Required</h3>
+        <input type="text" id="otpTokenInput" maxlength="6" placeholder="------" class="w-full text-center px-4 py-2 border rounded font-mono text-xl font-black tracking-[0.5em] focus:outline-none mb-3">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="cancelOtpVerificationFlow()" class="bg-slate-200 py-2 rounded text-xs font-bold">Cancel</button>
+          <button type="button" onclick="executePasswordOtpVerification()" class="bg-amber-500 py-2 rounded text-xs font-bold">Verify Code</button>
+        </div>
+      </div>
+
+      <div id="passwordResetBlock" class="hidden mt-5 pt-4 border-t-2 border-dashed border-slate-200 bg-slate-50 p-4 rounded-xl">
+        <div class="space-y-2 mb-3">
+          <input type="password" id="newPassInput" placeholder="New password" class="w-full px-2 py-1.5 border rounded text-sm">
+          <input type="password" id="confirmPassInput" placeholder="Confirm password" class="w-full px-2 py-1.5 border rounded text-sm">
+        </div>
+        <button type="button" onclick="submitNewPasswordData()" id="savePassBtn" class="w-full bg-emerald-600 text-white font-bold py-2 rounded text-xs">Save Password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       2. PRIMARY PORTAL SHELL INTERFACE
+  =========================================== -->
+  <div id="view-portal" class="hidden flex flex-col min-h-screen">
+    <!-- Header Navigation -->
+    <nav class="brand-bg text-white px-4 py-3 flex justify-between items-center shadow-md relative z-40">
+      <div class="flex items-center space-x-3">
+        <button onclick="toggleSidebar()" class="menu-trigger text-white hover:text-amber-400 focus:outline-none">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <span class="font-black text-xl italic">Quick<span class="text-amber-400">Shift</span></span>
+        <span id="moduleTitle" class="hidden sm:inline-block font-bold text-xs bg-slate-700 text-amber-400 px-2.5 py-1 rounded">Workspace</span>
+      </div>
+      <span id="userDisplay" class="text-xs bg-slate-800 px-3 py-1 rounded font-mono border border-slate-700">Syncing Profile...</span>
+    </nav>
+
+    <!-- Navigation Drawer Sidebar -->
+    <div id="sidebarMenu" class="fixed top-0 left-0 h-full w-64 bg-slate-900 text-slate-200 transform -translate-x-full transition-transform duration-300 ease-in-out z-50 shadow-2xl flex flex-col justify-between border-r border-slate-800">
+      <div>
+        <div class="brand-bg p-4 flex justify-between items-center border-b border-slate-800">
+          <span class="font-black text-white">QuickShift Menu</span>
+          <button onclick="toggleSidebar()" class="text-slate-400 text-xl">&times;</button>
+        </div>
+        <nav class="p-3 space-y-3">
+          <div>
+            <button onclick="toggleSubMenu('menu-b2b')" class="w-full flex items-center justify-between py-2 px-3 rounded text-sm font-bold text-slate-400 hover:bg-slate-800 hover:text-white"><span>🚚 B2B Dispatch</span><span>▼</span></button>
+            <div id="menu-b2b" class="menu-transition overflow-hidden pl-4 space-y-1 ml-4 border-l border-slate-700">
+              <button onclick="activateModuleWorkflow('B2B Dispatch', 'entry-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-b2b-entry">▪ Data Entries</button>
+              <button onclick="activateModuleWorkflow('B2B Dispatch', 'correction-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-b2b-correction">▪ Correction Engine</button>
+              <button onclick="activateModuleWorkflow('B2B Dispatch', 'reprint-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-b2b-reprint">▪ Reprint Gatepass</button>
+              <button onclick="activateModuleWorkflow('B2B Dispatch', 'dashboard-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-b2b-dashboard">▪ System Dashboard</button>
+            </div>
+          </div>
+          <div>
+            <button onclick="toggleSubMenu('menu-inventory')" class="w-full flex items-center justify-between py-2 px-3 rounded text-sm font-bold text-slate-400 hover:bg-slate-800 hover:text-white"><span>📦 Inventory Inward</span><span>▼</span></button>
+            <div id="menu-inventory" class="menu-transition overflow-hidden pl-4 space-y-1 ml-4 border-l border-slate-700">
+              <button onclick="activateModuleWorkflow('Inventory Logging', 'entry-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-inv-entry">▪ Data Entries</button>
+              <button onclick="activateModuleWorkflow('Inventory Logging', 'product-master-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-inv-pm">▪ Product Master List</button>
+              <button onclick="activateModuleWorkflow('Inventory Logging', 'dashboard-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-inv-dashboard">▪ System Dashboard</button>
+            </div>
+          </div>
+          <div>
+            <button onclick="toggleSubMenu('menu-rto')" class="w-full flex items-center justify-between py-2 px-3 rounded text-sm font-bold text-slate-400 hover:bg-slate-800 hover:text-white"><span>🔄 RTO Operations</span><span>▼</span></button>
+            <div id="menu-rto" class="menu-transition overflow-hidden pl-4 space-y-1 ml-4 border-l border-slate-700">
+              <button onclick="activateModuleWorkflow('RTO (IN)', 'entry-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-rto-entry">▪ Data Entries</button>
+              <button onclick="activateModuleWorkflow('RTO (IN)', 'dashboard-view')" class="w-full text-left py-1.5 px-3 rounded text-xs font-medium text-slate-300 hover:text-amber-400" id="sub-rto-dashboard">▪ System Dashboard</button>
+            </div>
+          </div>
+        </nav>
+      </div>
+      <div class="p-4 bg-slate-950/50"><button onclick="triggerLogout()" class="w-full bg-red-600/20 text-red-400 py-2 rounded text-xs font-bold">🔒 Logout Instance</button></div>
+    </div>
+    <div id="menuBackdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 hidden z-30"></div>
+
+    <!-- Main Workspace View Injection Frame -->
+    <main class="flex-grow p-3 md:p-6 max-w-5xl w-full mx-auto">
+      
+      <!-- HANGING CAMERA SCAN OVERLAY VIEWER -->
+      <div id="qr-reader-container" class="hidden mb-4 p-4 bg-white border border-slate-200 rounded-xl shadow-md max-w-sm mx-auto text-center">
+        <div class="flex justify-between items-center border-b pb-2 mb-2">
+          <span class="text-xs font-bold text-slate-700 uppercase tracking-wide">📸 Live Camera Scan Engine</span>
+          <button onclick="closeGlobalCameraScanner()" class="text-red-500 font-bold text-sm">Cancel ✕</button>
+        </div>
+        <div id="qr-reader" class="w-full overflow-hidden rounded-lg bg-slate-50"></div>
+      </div>
+
+      <div id="statusMsg" class="hidden mb-4 p-3 rounded font-bold text-center text-sm shadow-xs"></div>
+      
+      <!-- ==========================================
+           3. CORE TRANSACTIONS ENTRY FORMS VIEWS
+      =========================================== -->
+      <div id="view-entry" class="app-view bg-white rounded-lg shadow-md p-4 md:p-6 border border-slate-100">
+        
+        <!-- MODULE ROW A: B2B DISPATCH SUB-FORM -->
+        <div id="b2bDispatchFormBlock" class="hidden">
+          <h2 class="text-lg font-bold border-b pb-2 mb-4 text-slate-700">Daily Execution Input Stream (Tab1)</h2>
+          
+          <div id="liveDuplicateWarningBox" class="hidden mb-4 bg-red-100 border border-red-400 text-red-800 rounded-lg p-4 space-y-2">
+            <strong class="text-sm font-bold">⚠️ DUPLICATE INVOICE DETECTED IN SYSTEM</strong>
+            <p class="text-xs">The invoice highlighted in red below already exists. Historical record metadata:</p>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 bg-white border rounded p-2.5 text-xs font-mono text-gray-700">
+              <div><span class="block text-[10px] text-gray-400 font-sans uppercase font-bold">Series ID</span> <span id="dupSeries" class="font-bold text-red-600"></span></div>
+              <div><span class="block text-[10px] text-gray-400 font-sans uppercase font-bold">LR No.</span> <span id="dupLr"></span></div>
+              <div><span class="block text-[10px] text-gray-400 font-sans uppercase font-bold">Date</span> <span id="dupDate"></span></div>
+              <div><span class="block text-[10px] text-gray-400 font-sans uppercase font-bold">Transporter</span> <span id="dupTrans"></span></div>
+            </div>
+          </div>
+
+          <form id="entryForm" onsubmit="handleFormSubmit(event)" oninput="saveToLocalStorage()">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Date *</label><input type="date" id="dateInput" required class="w-full p-2 border rounded-md text-sm bg-white focus:outline-amber-400"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Time Input Stamp *</label><input type="time" id="timeInput" required class="w-full p-2 border rounded-md text-sm bg-white focus:outline-amber-400"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Department (Locked) *</label><input type="text" id="deptDisplayField" readonly value="B2B Dispatch" class="w-full p-2 border rounded-md bg-slate-100 font-semibold text-sm text-slate-700"></div>
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">Transporter *</label>
+                <select id="transporterSelect" required onchange="toggleOtherInput(this, 'transporterOtherContainer', 'transporterOtherInput')" class="w-full p-2 border rounded-md bg-white text-sm focus:outline-amber-400"><option value="">Select Transporter</option></select>
+                <div id="transporterOtherContainer" class="mt-1.5 hidden"><input type="text" id="transporterOtherInput" placeholder="Type Transporter" class="w-full p-1.5 border border-amber-400 rounded-md bg-amber-50 text-sm"></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 border-t pt-3">
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Vehicle Registration No. *</label><input type="text" id="vehicleNo" required placeholder="e.g. MH-12-XX-1234" class="w-full p-2 border rounded-md text-sm uppercase focus:outline-amber-400"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Full Name *</label><input type="text" id="driverName" required placeholder="Enter Driver Name" class="w-full p-2 border rounded-md text-sm focus:outline-amber-400"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Mobile Number *</label><input type="tel" id="driverMobile" required pattern="[0-9]{10}" placeholder="10-Digit Mobile" class="w-full p-2 border rounded-md text-sm focus:outline-amber-400"></div>
+            </div>
+            <div class="border-t border-b py-4 my-4 bg-slate-50 p-3 rounded-lg">
+              <h3 class="text-sm font-bold text-slate-700 mb-3">Invoices Breakdown Log</h3>
+              <div id="invoiceContainer" class="space-y-3"></div>
+              <div class="flex justify-end mt-4 pt-2 border-t border-slate-200"><button type="button" onclick="addInvoiceRow()" class="bg-emerald-600 text-white text-xs font-bold py-2 px-4 rounded shadow-sm hover:bg-emerald-700">+ Add Invoice Row</button></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Pallet Count</label><input type="number" id="palletCount" min="0" class="w-full p-2 border rounded-md text-sm bg-white focus:outline-amber-400"></div>
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">Loading Incharge *</label>
+                <select id="inchargeSelect" required onchange="toggleOtherInput(this, 'inchargeOtherContainer', 'inchargeOtherInput')" class="w-full p-2 border rounded-md bg-white text-sm focus:outline-amber-400"><option value="">Select Incharge</option></select>
+                <div id="inchargeOtherContainer" class="mt-1.5 hidden"><input type="text" id="inchargeOtherInput" placeholder="Type Incharge Name" class="w-full p-1.5 border border-amber-400 rounded-md bg-amber-50 text-sm"></div>
+              </div>
+            </div>
+            <button type="submit" id="submitBtn" class="w-full brand-bg text-white py-3 rounded-md font-bold text-sm tracking-wide shadow">Submit & Generate Gatepass</button>
+          </form>
+        </div>
+
+        <!-- MODULE ROW B: INVENTORY INWARD SUB-FORM -->
+        <div id="inventoryFormBlock" class="hidden">
+          <h2 class="text-lg font-bold border-b pb-2 mb-4 text-slate-700">Inventory Operations Stream (Tab4)</h2>
+          <form id="inventoryLogForm" onsubmit="handleInventorySubmit(event)" oninput="saveInventoryToCache()">
+            <div class="bg-slate-100 p-4 rounded-xl border mb-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+              <div class="col-span-1 sm:col-span-2 md:col-span-4 border-b pb-1 mb-1"><h4 class="text-xs font-bold text-slate-600 uppercase">🔗 Inward Shipment Header Parameters</h4></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Date *</label><input type="date" id="invDateInput" required class="w-full p-2 border rounded-md text-sm bg-white"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">PO / Invoice No *</label><input type="text" id="invPoInvoiceNo" required placeholder="Enter PO/Invoice ID" class="w-full p-2 border rounded-md text-sm bg-white font-mono"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Customer Name *</label><input type="text" id="invCustomerName" required placeholder="Enter Customer Name" class="w-full p-2 border rounded-md text-sm bg-white"></div>
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">Inward Incharge *</label>
+                <select id="invInchargeSelect" required onchange="toggleOtherInput(this, 'invInchargeOtherContainer', 'invInchargeOtherInput')" class="w-full p-2 border rounded-md bg-white text-sm"><option value="">Select Incharge</option></select>
+                <div id="invInchargeOtherContainer" class="mt-1.5 hidden"><input type="text" id="invInchargeOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">Transporter *</label>
+                <select id="invTransporterSelect" required onchange="toggleOtherInput(this, 'invTransporterOtherContainer', 'invTransporterOtherInput')" class="w-full p-2 border rounded-md bg-white text-sm"><option value="">Select Transporter</option></select>
+                <div id="invTransporterOtherContainer" class="mt-1.5 hidden"><input type="text" id="invTransporterOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+              </div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Vehicle No *</label><input type="text" id="invVehicleNo" required placeholder="MH-12-XX-1234" class="w-full p-2 border rounded-md text-sm uppercase font-mono"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Name *</label><input type="text" id="invDriverName" required placeholder="Driver Full Name" class="w-full p-2 border rounded-md text-sm bg-white"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Number *</label><input type="tel" id="invDriverNumber" required pattern="[0-9]{10}" placeholder="10-Digit Mobile" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">LR No *</label><input type="text" id="invLrNo" required placeholder="Enter LR Number" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">PO Total Qty *</label><input type="number" id="invPoTotalQty" min="1" required class="w-full p-2 border rounded-md text-sm font-bold"></div>
+              <div><label class="block text-xs font-bold text-gray-600 mb-1">PO Total Box Qty *</label><input type="number" id="invPoTotalBoxQty" min="1" required class="w-full p-2 border rounded-md text-sm font-bold"></div>
+            </div>
+            <div class="border-t border-b border-gray-200 py-4 my-4 bg-slate-50 p-3 rounded-lg">
+              <h3 class="text-sm font-bold text-slate-700 mb-3">Physical Inward Material Row Matrix</h3>
+              <div id="inventoryItemsContainer" class="space-y-4"></div>
+              <div class="flex justify-end mt-4 pt-2"><button type="button" onclick="addInventoryItemRow()" class="bg-emerald-600 text-white text-xs font-bold py-2 px-4 rounded shadow-sm hover:bg-emerald-700">+ Add Material Row</button></div>
+            </div>
+            <button type="submit" id="invSubmitBtn" class="w-full brand-bg text-white py-3 rounded-md font-bold text-sm tracking-wide shadow">Commit Material Logs to Tab4 Ledger</button>
+          </form>
+        </div>
+
+        <!-- MODULE ROW C: RTO HANDLING SECTIONS SUB-FORM -->
+        <div id="rtoFormBlock" class="hidden">
+          <div class="flex border-b border-gray-200 mb-6 bg-slate-100 p-1 rounded-lg max-w-md">
+            <button type="button" id="rtoB2bToggleTab" onclick="switchRtoSubWorkflow('B2B')" class="w-1/2 text-center py-2 px-4 rounded-md text-xs font-bold uppercase bg-amber-500 text-slate-950 shadow-sm">📦 B2B Return</button>
+            <button type="button" id="rtoB2cToggleTab" onclick="switchRtoSubWorkflow('B2C')" class="w-1/2 text-center py-2 px-4 rounded-md text-xs font-bold uppercase text-slate-600">🛵 B2C Courier Return</button>
+          </div>
+          
+          <div id="rtoB2bLayoutSection">
+            <h2 class="text-base font-bold text-slate-700 mb-1">B2B Return Log Matrix (Tab5)</h2>
+            <form id="rtoB2bForm" onsubmit="handleRtoB2bSubmit(event)">
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Date *</label><input type="date" id="rtoB2bDate" required class="w-full p-2 border rounded-md text-sm bg-white"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Invoice No. *</label><input type="text" id="rtoB2bInvoice" required placeholder="Invoice No" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">LR No. *</label><input type="text" id="rtoB2bLrNo" required placeholder="LR Tracking" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+                <div>
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Return Incharge *</label>
+                  <select id="rtoB2bInchargeSelect" required onchange="toggleOtherInput(this, 'rtoB2bInchargeOtherContainer', 'rtoB2bInchargeOtherInput')" class="w-full p-2 border rounded-md text-sm"><option value="">Select Incharge</option></select>
+                  <div id="rtoB2bInchargeOtherContainer" class="mt-1.5 hidden"><input type="text" id="rtoB2bInchargeOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                <div>
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Transporter *</label>
+                  <select id="rtoB2bTransporterSelect" required onchange="toggleOtherInput(this, 'rtoB2bTransporterOtherContainer', 'rtoB2bTransporterOtherInput')" class="w-full p-2 border rounded-md text-sm"><option value="">Select Transporter</option></select>
+                  <div id="rtoB2bTransporterOtherContainer" class="mt-1.5 hidden"><input type="text" id="rtoB2bTransporterOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+                </div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Box Qty *</label><input type="number" id="rtoB2bBoxQty" min="1" required class="w-full p-2 border rounded-md text-sm"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Vehicle Registration No. *</label><input type="text" id="rtoB2bVehicle" required placeholder="e.g. MH-12-XX-1234" class="w-full p-2 border rounded-md text-sm uppercase font-mono"></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 border-t pt-3">
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Name *</label><input type="text" id="rtoB2bDriver" required placeholder="Driver Name" class="w-full p-2 border rounded-md text-sm"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Mobile No. *</label><input type="tel" id="rtoB2bMobile" required pattern="[0-9]{10}" placeholder="10-Digit Mobile" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+              </div>
+              <div class="mb-6"><label class="block text-xs font-bold text-red-600 mb-1">Operational Remark *</label><input type="text" id="rtoB2bRemark" required placeholder="Describe damages..." class="w-full p-2 border rounded-md text-sm border-slate-300"></div>
+              <button type="submit" id="rtoB2bSubmitBtn" class="w-full brand-bg text-white py-3 rounded-md font-bold text-sm shadow">Log B2B Return Entry</button>
+            </form>
+          </div>
+
+          <div id="rtoB2cLayoutSection" class="hidden">
+            <h2 class="text-base font-bold text-slate-700 mb-1">B2C Return Log Matrix (Tab6)</h2>
+            <form id="rtoB2cForm" onsubmit="handleRtoB2cSubmit(event)">
+              <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Date *</label><input type="date" id="rtoB2cDate" required class="w-full p-2 border rounded-md text-sm bg-white"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Vehicle Registration No. *</label><input type="text" id="rtoB2cVehicle" required placeholder="e.g. MH-12-XX-1234" class="w-full p-2 border rounded-md text-sm uppercase font-mono"></div>
+                <div>
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Courier / Transporter *</label>
+                  <select id="rtoB2cCourierSelect" required onchange="toggleOtherInput(this, 'rtoB2cCourierOtherContainer', 'rtoB2cCourierOtherInput')" class="w-full p-2 border rounded-md text-sm"><option value="">Select Courier Engine</option></select>
+                  <div id="rtoB2cCourierOtherContainer" class="mt-1.5 hidden"><input type="text" id="rtoB2cCourierOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-gray-600 mb-1">Return Incharge *</label>
+                  <select id="rtoB2cInchargeSelect" required onchange="toggleOtherInput(this, 'rtoB2cInchargeOtherContainer', 'rtoB2cInchargeOtherInput')" class="w-full p-2 border rounded-md text-sm"><option value="">Select Incharge</option></select>
+                  <div id="rtoB2cInchargeOtherContainer" class="mt-1.5 hidden"><input type="text" id="rtoB2cInchargeOtherInput" class="w-full p-1.5 border rounded-md text-sm bg-amber-50"></div>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 border-t pt-3">
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Delivery Rider Name *</label><input type="text" id="rtoB2cDriver" required placeholder="Rider Name" class="w-full p-2 border rounded-md text-sm"></div>
+                <div><label class="block text-xs font-bold text-gray-600 mb-1">Driver Mobile No. *</label><input type="tel" id="rtoB2cMobile" required pattern="[0-9]{10}" placeholder="10-Digit Mobile" class="w-full p-2 border rounded-md text-sm font-mono"></div>
+              </div>
+              <div class="mb-4"><label class="block text-xs font-bold text-red-600 mb-1">Global Return Operational Remark *</label><input type="text" id="rtoB2cCommonRemark" required value="No Damage" class="w-full p-2 border rounded-md text-sm"></div>
+              <div class="border-t border-b py-4 my-4 bg-slate-50 p-3 rounded-lg">
+                <h3 class="text-xs font-bold text-slate-700 mb-2 uppercase">AWB Shipping Records Breakdown Grid</h3>
+                <div id="rtoB2cAwbContainer" class="space-y-2.5"></div>
+                <div class="flex justify-end mt-3"><button type="button" onclick="addRtoB2cAwbRow()" class="bg-emerald-600 text-white text-xs font-bold py-1.5 px-3 rounded shadow-xs transition">+ Add AWB Code Row</button></div>
+              </div>
+              <button type="submit" id="rtoB2cSubmitBtn" class="w-full bg-amber-500 text-slate-950 py-3 rounded-md font-bold text-sm tracking-wide shadow">Log B2C Return Entries</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==========================================
+           4. SKU CATALOG PRODUCT MASTER INTERFACE
+      =========================================== -->
+      <div id="view-product-master" class="app-view bg-white rounded-lg shadow-md p-4 md:p-6 border border-slate-100 hidden">
+        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b pb-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-700">Central Product Master Repository (Tab3) <span id="pmTotalCountBadge" class="ml-2 bg-amber-500 text-slate-950 font-mono text-xs px-2 py-0.5 rounded-full font-bold">0 Items</span></h2>
+            <p class="text-xs text-slate-400">View SKU catalogs and upload master files into database logs.</p>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button onclick="toggleAddProductModal(true)" class="bg-amber-500 text-slate-950 font-bold text-xs py-2 px-3 rounded shadow">+ Register Item</button>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row items-center gap-2 mt-4">
+          <div class="w-full"><input type="text" id="pmSearchQuery" onkeyup="filterProductMasterViewTable()" placeholder="Search Item Master by Name, SKU, or Barcode..." class="w-full p-2 border rounded text-sm font-medium bg-white"></div>
+          <div class="w-full sm:w-48 flex items-center space-x-1.5">
+            <label class="text-xs font-bold text-slate-500 whitespace-nowrap">Limit:</label>
+            <select id="pmViewLimitSelect" onchange="filterProductMasterViewTable()" class="w-full p-2 border rounded text-sm bg-white text-gray-700"><option value="50">50 Rows</option><option value="100">100 Rows</option><option value="200" selected>200 Rows</option></select>
+          </div>
+        </div>
+        <div class="overflow-x-auto border rounded-lg shadow-xs mt-4">
+          <table class="min-w-full divide-y text-xs text-left">
+            <thead class="bg-slate-800 text-white font-semibold uppercase text-[10px]"><tr><th class="px-4 py-3">Item Barcode</th><th class="px-4 py-3">SKU Code</th><th class="px-4 py-3">Item Description Name</th><th class="px-4 py-3">UOM</th><th class="px-4 py-3">Pack Size</th></tr></thead>
+            <tbody id="productMasterTableBody" class="divide-y bg-white text-gray-600"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MASTER REGISTRATION POPUP CONTAINER -->
+      <div id="addProductModal" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden relative">
+          <div class="h-1.5 w-full bg-amber-500"></div>
+          <div class="p-6">
+            <h3 class="text-base font-bold text-slate-800 mb-4">Register Master Product Entry</h3>
+            <form id="newProductForm" onsubmit="handleMasterProductSubmit(event)" class="space-y-3">
+              <div><label class="block text-[11px] font-bold text-gray-500 uppercase">Item Barcode *</label><input type="text" id="pmBarcode" required class="w-full p-2 border rounded text-sm"></div>
+              <div><label class="block text-[11px] font-bold text-gray-500 uppercase">SKU Code *</label><input type="text" id="pmSkuCode" required class="w-full p-2 border rounded text-sm font-mono"></div>
+              <div><label class="block text-[11px] font-bold text-gray-500 uppercase">Item Name *</label><input type="text" id="pmItemName" required class="w-full p-2 border rounded text-sm"></div>
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="block text-[11px] font-bold text-gray-500 uppercase">UOM *</label><input type="text" id="pmUom" required placeholder="PCS" class="w-full p-2 border rounded text-sm"></div>
+                <div><label class="block text-[11px] font-bold text-gray-500 uppercase">Pack Size *</label><input type="text" id="pmPackSize" required placeholder="10" class="w-full p-2 border rounded text-sm"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-4 border-t mt-4">
+                <button type="button" onclick="toggleAddProductModal(false)" class="bg-slate-200 py-2 rounded text-xs font-bold">Cancel</button>
+                <button type="submit" id="saveProductBtn" class="bg-amber-500 text-slate-950 py-2 rounded text-xs font-bold">Save Item</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==========================================
+           5. HISTORICAL SLIPS REPRINT ENGINE
+      =========================================== -->
+      <div id="view-reprint" class="app-view bg-white rounded-lg shadow-md p-4 md:p-6 border hidden">
+        <h2 id="reprintHeaderTitle" class="text-lg font-bold border-b pb-2 mb-4 text-slate-700">Reprint Historical Gatepass Slip</h2>
+        <div class="bg-slate-50 p-4 rounded-lg border mb-6 max-w-md space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-600 mb-1">Target Workspace Module *</label>
+            <select id="reprintSourceDept" onchange="adjustReprintLabelsText()" class="w-full p-2 border rounded-md text-sm font-semibold text-slate-700 bg-white"><option value="B2B Dispatch">B2B Dispatch (Tab1)</option><option value="Inventory Logging">Inventory Inward (Tab4)</option><option value="RTO (IN)">RTO Operations (Tab5/Tab6)</option></select>
+          </div>
+          <div>
+            <label id="reprintSeriesInputLabel" class="block text-xs font-bold text-gray-600 mb-1">Enter Unique Series ID Code *</label>
+            <div class="flex space-x-2"><input type="text" id="searchSeriesId" placeholder="e.g. 1054" class="w-full p-2 border rounded-md text-sm uppercase font-mono font-bold tracking-wider"><button onclick="executeReprintQuery()" id="searchBtn" class="bg-amber-500 text-slate-950 font-bold px-5 text-xs rounded hover:bg-amber-600">Search</button></div>
+          </div>
+        </div>
+        <div id="reprintStatusMsg" class="text-sm font-semibold text-gray-500 italic">Select source and enter tracking key parameters.</div>
+      </div>
+
+      <!-- ==========================================
+           6. INVOICE / LR REPAIR ENGINE VIEW
+      =========================================== -->
+      <div id="view-correction" class="app-view bg-white rounded-lg shadow-md p-4 md:p-6 border hidden">
+        <h2 class="text-lg font-bold border-b pb-2 mb-4 text-slate-700">Invoice / LR Correction Engine</h2>
+        <div class="bg-slate-50 p-4 rounded-lg border max-w-xl space-y-4">
+          <div><label class="block text-xs font-bold text-gray-600 mb-1">What do you want to correct? *</label>
+            <select id="corrType" onchange="updateCorrectionLabels()" class="w-full p-2 border rounded-md text-sm bg-white"><option value="inv_against_lr">Correct Invoice Number (Using LR Number)</option><option value="lr_against_inv">Correct LR Number (Using Invoice Number)</option></select>
+          </div>
+          <div><label id="searchKeyLabel" class="block text-xs font-bold text-gray-600 mb-1">Enter Known LR Number *</label><input type="text" id="corrSearchKey" placeholder="Search..." class="w-full p-2 border rounded-md text-sm bg-white"></div>
+          <div><label id="newValueLabel" class="block text-xs font-bold text-gray-600 mb-1">Enter New Corrected Reference ID *</label><input type="text" id="corrNewValue" placeholder="Replace with..." class="w-full p-2 border rounded-md text-sm bg-white"></div>
+          <button type="button" onclick="runDatabaseCorrectionRoutine()" class="w-full bg-red-600 text-white font-bold py-2 rounded text-xs uppercase tracking-wider hover:bg-red-700">Execute Correction Repair</button>
+        </div>
+      </div>
+
+      <!-- ==========================================
+           7. ACTIVE OPERATION CENTRAL LEDGER VIEW
+      =========================================== -->
+      <div id="view-dashboard" class="app-view bg-white rounded-lg shadow-md p-4 md:p-6 border hidden">
+        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center border-b pb-4 mb-4 gap-3">
+          <h2 class="text-xl font-bold text-slate-700">Central Ledger Operations Archive (<span id="dashTabTitle">Tab1</span>)</h2>
+          <button onclick="exportFilteredDataToExcel()" class="bg-emerald-600 text-white font-bold text-xs py-2 px-4 rounded shadow-sm tracking-wider hover:bg-emerald-700">📥 Export Filtered Excel</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-7 gap-2.5 mb-6 bg-slate-100 p-3 rounded-lg border">
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">From Date</label><input type="date" id="filterFromDate" onchange="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">To Date</label><input type="date" id="filterToDate" onchange="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Series ID</label><input type="text" id="searchSeries" placeholder="Series ID" onkeyup="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white font-mono"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Context</label><input type="text" id="searchDept" placeholder="Department" onkeyup="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Invoice</label><input type="text" id="searchInvoice" placeholder="Invoice" onkeyup="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">LR Tracking</label><input type="text" id="searchLr" placeholder="LR Tracking" onkeyup="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+          <div><label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Transporter</label><input type="text" id="searchTransporter" placeholder="Transporter" onkeyup="applyFilters()" class="w-full p-1.5 text-xs border rounded bg-white"></div>
+        </div>
+        <div class="mt-4 flex justify-between items-center text-xs bg-slate-100 p-3 border rounded-lg font-medium text-slate-700 mb-2">
+          <div>Active Filter Status Matrix:</div>
+          <div class="brand-bg text-white font-mono px-3 py-1 rounded font-bold text-xs"><span id="rowCountLabel">0</span> Lines Loaded</div>
+        </div>
+        <div class="overflow-x-auto border rounded-lg"><table class="min-w-full divide-y text-xs text-left"><thead class="brand-bg text-white uppercase tracking-wider text-[10px]"><tr><th id="thSeriesId" class="px-3 py-3">Series ID</th><th class="px-3 py-3">Date / Time</th><th class="px-3 py-3">Department</th><th class="px-3 py-3">Transporter</th><th class="px-3 py-3">Vehicle No.</th><th class="px-3 py-3">Driver Profile</th><th class="px-3 py-3">Invoice</th><th class="px-3 py-3 text-center">Qty / Boxes</th><th class="px-3 py-3">LR / Remark</th><th class="px-3 py-3 text-center">Pallets / Status</th><th class="px-3 py-3">Incharge</th></tr></thead><tbody id="dataTableBody" class="divide-y bg-white text-gray-600"></tbody></table></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==========================================
+       8. PDF SLIP ENGINE SYSTEM PRINT CANVAS
+  =========================================== -->
+  <div id="printArea" class="hidden p-8 bg-white text-black max-w-3xl mx-auto border-2 border-gray-800 mt-6">
+    <div class="flex items-center justify-center space-x-3 border-b-2 border-black pb-4 mb-4"><svg class="w-9 h-9" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="45" fill="#000000"/><path d="M52 22L32 54H48L44 78L68 42H50L52 22Z" fill="#ffffff"/></svg><div><h1 class="text-2xl font-black uppercase tracking-tight" id="pdfTitle">QUICKSHIFT GATEPASS</h1></div></div>
+    <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs mb-4 pb-2 border-b">
+      <div><strong id="pdfSeriesLabel">ID Segment:</strong> <span id="pdfSeries" class="font-mono underline font-bold"></span></div>
+      <div><strong>Date & Time Slot:</strong> <span id="pdfDate"></span> @ <span id="pdfTime" class="font-mono"></span></div>
+      <div><strong>Module Context:</strong> <span id="pdfDept"></span></div><div><strong>Transporter:</strong> <span id="pdfTransporter"></span></div>
+      <div><strong>Vehicle Registration No:</strong> <span id="pdfVehicle" class="uppercase font-bold"></span></div><div><strong>Driver Profile:</strong> <span id="pdfDriver"></span></div>
+      <div id="pdfPalletContainer"><strong>Pallets:</strong> <span id="pdfPallets"></span></div><div><strong id="pdfInchargeLabel">Authorized Incharge:</strong> <span id="pdfIncharge"></span></div>
+      <div id="pdfInvMetaContainer" class="col-span-2 hidden grid grid-cols-2 gap-2 mt-1 bg-slate-50 p-1.5 border border-gray-300"><div><strong>PO / Invoice Identifier:</strong> <span id="pdfInvPo" class="font-mono font-semibold"></span></div><div><strong>LR Inward Token ID:</strong> <span id="pdfInvLr" class="font-mono font-semibold"></span></div></div>
+    </div>
+    <table class="w-full text-xs border-collapse border border-black"><thead id="pdfTableHeader"></thead><tbody id="pdfTableBody"></tbody></table>
+    <div class="mt-16 flex justify-between items-center text-xs px-4">
+      <div class="text-center"><div class="border-b border-black w-44 h-8 mb-1"></div><span class="font-bold text-gray-700">Driver / Receiver Signature</span></div>
+      <div class="text-center"><div class="border-b border-black w-44 h-8 mb-1"></div><span class="font-bold text-gray-700">Authorized Operations Signature</span></div>
+    </div>
+    <button onclick="window.print()" class="mt-8 bg-slate-800 text-white text-xs px-5 py-2.5 rounded no-print font-bold block mx-auto hover:bg-black">Trigger Device Print Command</button>
+  </div>
+
+  <!-- Boot Scripts Logic Connection Links -->
+  <script src="portal.js"></script>
+</body>
+</html>
