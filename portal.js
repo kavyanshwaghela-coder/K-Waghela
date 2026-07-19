@@ -2,7 +2,7 @@
 //    GLOBAL CONFIGURATION MANAGEMENT
 // ==========================================
 // TODO: Replace the string below with your absolute Google Web App Deployed Link URL
-const APPS_SCRIPT_API_URL = "PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEBAPP_URL_HERE";
+const APPS_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycbyax1PInQo_eQemiaSm-QATcE3UM0LySE4t_Fxnr014C_VPjD509s8w7BNLvyGzUJEjhA/exec";
 
 var currentUserEmail = "System Admin";
 var masterData = [];
